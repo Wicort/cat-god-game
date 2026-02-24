@@ -4,31 +4,28 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using CatGodGame.Localization;
+using CatGodGame.Dialogue;
+using CatGodGame.Data;
 
-public class CatGodGame : MonoBehaviour
+namespace CatGodGame
 {
+    public class CatGodGame : MonoBehaviour
+    {
     [Header("UI References")]
     public Button feederButton;
     public Button fakeDestroyButton;
     public Image catImage;
     public Image backgroundImage;
-    public Image dialogImage;
-    public TMP_Text dialogueText;
-    public Slider progressBar; 
+    public Slider progressBar;
+    
+    [Header("Localization")]
+    public GameConfig gameConfig; 
 
     [Header("Sprites by Phase")]
     public Sprite[] catSprites; // 5 sprites: [0] normal, [1] laurel, [2] floating, [3] cosmic, [4] void
     public Sprite[] backgroundSprites; // 5 sprites: [0] normal, [1] laurel, [2] floating, [3] cosmic, [4] void
 
-    [Header("Replica Groups")]
-    public string[] phase0Replicas;
-    public string[] phase1Replicas;
-    public string[] phase2Replicas;
-    public string[] phase3Replicas;
-    public string[] phase4Replicas;
-
-    [Header("Phase 2 Teleport Replicas")]
-    public string[] teleportReplicas;
 
     [Header("Game Settings")]
     public float phase2TeleportDelay = 0.1f;
@@ -49,12 +46,14 @@ public class CatGodGame : MonoBehaviour
     private bool _inPhase4 = false;
     private bool _gameActive = true;
     private Coroutine _dialogueClearCoroutine;
+    private int _teleportPhraseIndex = 0;
     private Vector2 _catStartPosition;
 
     private int _ritualStage = 0; // 0 = not started, 1 = wait, 2 = stillness, 3 = hold, 4 = completed
 
     void Start()
     {
+        InitializeManagers();
         LoadProgress();
         SetupUI();
 
@@ -68,10 +67,10 @@ public class CatGodGame : MonoBehaviour
         if (_currentPhase == 2 && _ritualStage == 0)
         {
             _ritualStage = 1;
-            ShowReplica("Чтобы доказать достоинство, пройди три испытания.");
+            DialogueManager.Instance.ShowSpecificPhrase("ritualStart");
         }
 
-        ShowRandomReplica(GetCurrentReplicas());
+        DialogueManager.Instance.ShowNextPhrase(_currentPhase);
     }
 
     void Update()
@@ -104,6 +103,25 @@ public class CatGodGame : MonoBehaviour
         if (catImage != null)
             _catStartPosition = catImage.rectTransform.position;
     }
+    
+    void InitializeManagers()
+    {
+        // Ensure managers exist
+        if (LocalizationManager.Instance == null)
+        {
+            Debug.LogError("LocalizationManager not found in scene!");
+        }
+        
+        if (DialogueManager.Instance == null)
+        {
+            Debug.LogError("DialogueManager not found in scene!");
+        }
+        else
+        {
+            // Set dialogue data reference
+            // No longer needed - using JSON localization
+        }
+    }
 
     void OnFeederClicked()
     {
@@ -120,7 +138,7 @@ public class CatGodGame : MonoBehaviour
             if (_ritualStage == 0)
             {
                 _ritualStage = 1;
-                ShowReplica("Чтобы доказать достоинство, пройди три испытания.");
+                DialogueManager.Instance.ShowSpecificPhrase("ritualStart");
             }
 
             switch (_ritualStage)
@@ -141,7 +159,7 @@ public class CatGodGame : MonoBehaviour
         }
         else if (_currentPhase == 4)
         {
-            ShowReplica("Ты прошёл путь. Теперь ты часть меня.");
+            DialogueManager.Instance.ShowSpecificPhrase("phase4Final");
             Invoke(nameof(RestartGame), 5f);
             _gameActive = false;
         }
@@ -169,7 +187,7 @@ public class CatGodGame : MonoBehaviour
         if (_currentPhase == 2 && _ritualStage == 0)
         {
             _ritualStage = 1;
-            ShowReplica("Чтобы доказать достоинство, пройди три испытания.");
+            DialogueManager.Instance.ShowSpecificPhrase("ritualStart");
         }
 
         if (_ritualStage >= 4 && _currentPhase < 3)
@@ -192,18 +210,18 @@ public class CatGodGame : MonoBehaviour
         {
             if (_currentPhase == 1)
             {
-                ShowReplica("Если не веришь, что я — Бог… попробуй кликнуть в любое другое место.");
+                DialogueManager.Instance.ShowSpecificPhrase("phase1TeleportHint");
             }
             else if (_currentPhase == 3 && !_inPhase4)
             {
                 _inPhase4 = true;
                 if (fakeDestroyButton != null)
                     fakeDestroyButton.gameObject.SetActive(true);
-                ShowReplica("Ты почти у цели. Но я дам тебе шанс… уничтожить меня. Просто кликни здесь.");
+                DialogueManager.Instance.ShowSpecificPhrase("phase3FakeDestroyHint");
             }
         }
 
-        ShowRandomReplica(GetCurrentReplicas());
+        DialogueManager.Instance.ShowNextPhrase(_currentPhase);
     }
 
     #region Ritual Stages
@@ -216,14 +234,6 @@ public class CatGodGame : MonoBehaviour
 
     IEnumerator RitualWait()
     {
-        string[] comments = {
-            "Терпение — добродетель… но ты её не имеешь.",
-            "Ещё немного… ты уже нервничаешь?",
-            "Я вижу, как ты ёрзаешь. Прелестно.",
-            "Почти готово… может, бросишь?",
-            "Ты думаешь, это слишком долго? А я — вечность."
-        };
-
         if (progressBar != null) progressBar.gameObject.SetActive(true);
         float elapsed = 0f;
         float total = 12f;
@@ -235,9 +245,9 @@ public class CatGodGame : MonoBehaviour
             if (progressBar != null) progressBar.value = elapsed / total;
 
             int commentIndex = (int)(elapsed / 3f) - 1;
-            if (commentIndex != lastCommentIndex && commentIndex >= 0 && commentIndex < comments.Length)
+            if (commentIndex != lastCommentIndex && commentIndex >= 0)
             {
-                ShowReplica(comments[commentIndex]);
+                DialogueManager.Instance.ShowRitualWaitComment(commentIndex);
                 lastCommentIndex = commentIndex;
             }
 
@@ -249,7 +259,7 @@ public class CatGodGame : MonoBehaviour
         _ritualStage = 2;
         _fishCount++;
         SaveProgress();
-        ShowReplica("Хорошо. Теперь — не двигай мышью.");
+        DialogueManager.Instance.ShowSpecificPhrase("ritualStillnessInstruction");
 
         if (progressBar != null) progressBar.gameObject.SetActive(false);
     }
@@ -262,7 +272,7 @@ public class CatGodGame : MonoBehaviour
 
     IEnumerator RitualStillness()
     {
-        ShowReplica("Не двигай мышью. Ни на пиксель.");
+        DialogueManager.Instance.ShowSpecificPhrase("ritualStillnessInstruction");
         yield return new WaitForSeconds(1f);
 
         Vector2 startPos = Mouse.current.position.ReadValue();
@@ -274,7 +284,7 @@ public class CatGodGame : MonoBehaviour
             Vector2 currentPos = Mouse.current.position.ReadValue();
             if (Vector2.Distance(currentPos, startPos) > 5f)
             {
-                ShowReplica("Ты дрогнул. Начни сначала.");
+                DialogueManager.Instance.ShowSpecificPhrase("ritualStillnessFail");
                 _ritualStage = 1;
                 yield break;
             }
@@ -286,7 +296,7 @@ public class CatGodGame : MonoBehaviour
         _ritualStage = 3;
         _fishCount++;
         SaveProgress();
-        ShowReplica("Отлично. Последнее испытание: удержи кнопку.");
+        DialogueManager.Instance.ShowSpecificPhrase("ritualHoldInstruction");
         
     }
 
@@ -298,7 +308,7 @@ public class CatGodGame : MonoBehaviour
 
     IEnumerator RitualHold()
     {
-        ShowReplica("Удерживай ЛКМ 6 секунд. Не отпускай.");
+        DialogueManager.Instance.ShowSpecificPhrase("ritualHoldInstruction");
         yield return new WaitForSeconds(1f);
 
         float elapsed = 0f;
@@ -308,7 +318,7 @@ public class CatGodGame : MonoBehaviour
         {
             if (!Mouse.current.leftButton.isPressed)
             {
-                ShowReplica("Ты отпустил. Всё сначала.");
+                DialogueManager.Instance.ShowSpecificPhrase("ritualHoldFail");
                 _ritualStage = 1;
                 yield break;
             }
@@ -329,7 +339,7 @@ public class CatGodGame : MonoBehaviour
             _inPhase4 = true;
         }
 
-        ShowReplica("Ты достоин. Больше испытаний не будет.");
+        DialogueManager.Instance.ShowSpecificPhrase("ritualCompleted");
     }
 
     #endregion
@@ -340,15 +350,8 @@ public class CatGodGame : MonoBehaviour
         Vector2 mousePos = Mouse.current.position.ReadValue();
         catImage.rectTransform.position = mousePos;
 
-        if (teleportReplicas != null && teleportReplicas.Length > 0)
-        {
-            string randomReplica = teleportReplicas[Random.Range(0, teleportReplicas.Length)];
-            ShowReplica(randomReplica);
-        }
-        else
-        {
-            ShowReplica("Ты всё ещё думаешь, что можешь уйти?..");
-        }
+        DialogueManager.Instance.ShowTeleportPhrase(_teleportPhraseIndex);
+        _teleportPhraseIndex = (_teleportPhraseIndex + 1) % 5; // TODO: Get from localization
 
         yield return new WaitForSeconds(1f);
         catImage.rectTransform.position = _catStartPosition;
@@ -363,7 +366,7 @@ public class CatGodGame : MonoBehaviour
         if (_fakeDestroyClicks >= maxFakeDestroyClicks)
         {
             if (fakeDestroyButton != null) fakeDestroyButton.gameObject.SetActive(false);
-            ShowReplica("Игра окончена. Но только для тебя.");
+            DialogueManager.Instance.ShowSpecificPhrase("phase4Final");
             _inPhase4 = false;
             _fakeDestroyClicks = 0;
         }
@@ -371,7 +374,7 @@ public class CatGodGame : MonoBehaviour
         {
             float scale = 1f + _fakeDestroyClicks * 0.2f;
             catImage.rectTransform.localScale = Vector3.one * scale;
-            ShowReplica("Ха! Ты дал мне ещё больше сил!");
+            DialogueManager.Instance.ShowNextPhrase(_currentPhase);
         }
     }
 
@@ -383,50 +386,17 @@ public class CatGodGame : MonoBehaviour
     void UpdateCatAppearance()
     {
         if (catSprites == null || catSprites.Length == 0) return;
+        if (backgroundSprites == null || backgroundSprites.Length == 0) return;
+        
         int index = Mathf.Clamp(_currentPhase, 0, catSprites.Length - 1);
+        index = Mathf.Min(index, backgroundSprites.Length - 1);
+        
+        Debug.Log($"UpdateCatAppearance: Phase {_currentPhase}, Index {index}");
+        
         catImage.sprite = catSprites[index];
         backgroundImage.sprite = backgroundSprites[index];
     }
 
-    string[] GetCurrentReplicas()
-    {
-        switch (_currentPhase)
-        {
-            case 0: return phase0Replicas;
-            case 1: return phase1Replicas;
-            case 2: return phase2Replicas;
-            case 3: return phase3Replicas;
-            case 4: return phase4Replicas;
-            default: return phase0Replicas;
-        }
-    }
-
-    void ShowRandomReplica(string[] replicas)
-    {
-        if (replicas == null || replicas.Length == 0) return;
-        int idx = Random.Range(0, replicas.Length);
-        ShowReplica(replicas[idx]);
-    }
-
-    void ShowReplica(string text)
-    {
-        dialogImage.gameObject.SetActive(true);
-        dialogueText.text = text;
-        if (_dialogueClearCoroutine != null)
-            StopCoroutine(_dialogueClearCoroutine);
-        _dialogueClearCoroutine = StartCoroutine(ClearDialogueAfterDelay(4f));
-    }
-
-    IEnumerator ClearDialogueAfterDelay(float delay)
-    {
-        yield return new WaitForSeconds(delay);
-        if (_gameActive)
-        {
-            dialogueText.text = "";
-            dialogImage.gameObject.SetActive (false);
-        }
-        _dialogueClearCoroutine = null;
-    }
 
     void RestartGame()
     {
@@ -441,7 +411,7 @@ public class CatGodGame : MonoBehaviour
         if (progressBar != null) progressBar.gameObject.SetActive(false);
         SaveProgress();
         SetupUI();
-        ShowReplica("Привет снова. Готов кормить?..");
+        DialogueManager.Instance.ShowSpecificPhrase("gameRestart");
     }
 
     void SaveProgress()
@@ -475,4 +445,5 @@ public class CatGodGame : MonoBehaviour
         _inTeleportPhase = (_currentPhase == 1);
         _inPhase4 = (_currentPhase == 3 && _ritualStage >= 4);
     }
+}
 }
